@@ -14,8 +14,8 @@ from .conformance import run_conformance_suite
 from .core import (
     NativeZtdsEngine,
     SessionContext,
-    reveal,
     restore,
+    reveal,
     sanitize,
     session,
     zeroize,

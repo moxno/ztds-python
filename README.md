@@ -5,6 +5,7 @@
 [![PyPI downloads](https://img.shields.io/pypi/dm/ztds.svg)](https://pypi.org/project/ztds/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 [![ZTDS Verified](https://ztds.ai/badge/ztds-core.svg)](https://ztds.ai/registry/)
+[![OpenSSF Best Practices](https://www.bestpractices.dev/projects/17286/badge)](https://www.bestpractices.dev/projects/17286)
 
 Canonical Python Reference Implementation of the **Zero-Trust Data Sanitization (ZTDS) Protocol** ([IETF `draft-sibiryakov-ztds-protocol-02`](https://datatracker.ietf.org/doc/draft-sibiryakov-ztds-protocol/), RFC v1.0).
 

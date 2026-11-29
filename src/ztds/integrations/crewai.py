@@ -6,7 +6,7 @@ Standard Track: IETF draft-sibiryakov-ztds-protocol-02 / RFC v1.0
 
 from __future__ import annotations
 
-from typing import Any, Dict, Optional, Type
+from typing import Any, Optional, Type
 
 from ..core import NativeZtdsEngine
 

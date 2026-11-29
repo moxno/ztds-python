@@ -17,8 +17,7 @@ import re
 import unicodedata
 import uuid
 from types import MappingProxyType
-from typing import Any, Dict, List, Optional, Tuple, Union
-
+from typing import Any, Dict, List, Optional, Tuple
 
 TOKEN_PATTERN: re.Pattern = re.compile(r"\[([A-Z0-9_]+)_([0-9]+)\]")
 
@@ -118,7 +117,7 @@ class NativeZtdsEngine:
     ) -> Tuple[str, Dict[str, str]]:
         """
         Sanitize input cleartext string in local RAM.
-        
+
         Returns:
             Tuple of (sanitized_string, dictionary_of_newly_minted_tokens)
         """
@@ -149,12 +148,12 @@ class NativeZtdsEngine:
 
         # Phase 2: Canonical RFC Baseline Regular Expressions
         for entity_type, pattern in BASELINE_PATTERNS.items():
-            def _replace_match(match: re.Match) -> str:
+            def _replace_match(match: re.Match, _etype: str = entity_type) -> str:
                 matched_val = match.group(0)
                 # Ignore already bracketed tokens
                 if matched_val.startswith("[") and matched_val.endswith("]"):
                     return matched_val
-                surrogate = self._get_or_create_surrogate(matched_val, entity_type, sess_id)
+                surrogate = self._get_or_create_surrogate(matched_val, _etype, sess_id)
                 minted_in_call[surrogate] = matched_val
                 return surrogate
 

@@ -1,0 +1,46 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python-version: ['3.9', '3.11', '3.12']
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python ${{ matrix.python-version }}
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      - name: Install package and static security/lint tools
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e . ruff bandit
+
+      - name: Run Ruff strict lint & security checks
+        run: ruff check src tests
+
+      - name: Run Bandit static security scan
+        run: bandit -r src -ll
+
+      - name: Run unit, CLI, and seeded fuzz suites (warnings as errors, assertions enabled)
+        run: python -W error -m unittest discover -s tests -v
+
+      - name: Run canonical ZTDS conformance CLI
+        run: python -W error -m ztds conformance

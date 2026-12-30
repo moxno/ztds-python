@@ -6,15 +6,19 @@ Standard Track: IETF draft-sibiryakov-ztds-protocol-02 / RFC v1.0
 IMPORTANT (ztds >= 1.2.0):
 LangChain's ``BaseCallbackHandler`` hooks are read-only observers and cannot mutate
 the payload dispatched to chat/LLM providers. To physically mask PII and secrets
-before WAN egress, wrap your model, chain, or prompt runnable with
-:class:`ZTDSSanitizingRunnable` (or :func:`wrap_langchain_model`).
+before WAN egress:
+- For LangChain v1 ``create_agent`` workflows, pass :class:`ZTDSSanitizingMiddleware`
+  in ``middleware=[ZTDSSanitizingMiddleware()]``.
+- For ``BaseChatModel``, ``BaseLLM``, or LCEL pipelines, wrap your model or runnable
+  with :class:`ZTDSSanitizingRunnable` (or :func:`wrap_langchain_model`).
 """
 
 from __future__ import annotations
 
+import dataclasses
 import re
 import uuid
-from typing import Any, AsyncIterator, Dict, Iterator, List, Optional, Tuple
+from typing import Any, AsyncIterator, Callable, Dict, Iterator, List, Optional, Tuple
 
 from ..core import NativeZtdsEngine
 
@@ -32,6 +36,16 @@ except ImportError:
 
         def __ror__(self, other: Any) -> Any:
             return _SimplePipeRunnable(other, self)
+
+try:
+    from langchain.agents.middleware import AgentMiddleware, TracePolicy, omit_payload
+
+    _DEFAULT_TRACE_POLICY: Any = TracePolicy(process_inputs=omit_payload)
+except ImportError:
+    class AgentMiddleware:  # type: ignore[no-redef]
+        pass
+
+    _DEFAULT_TRACE_POLICY = None
 
 
 class _SimplePipeRunnable:
@@ -370,18 +384,99 @@ def wrap_langchain_model(
     )
 
 
+def _sanitize_model_request(request: Any, engine: NativeZtdsEngine, sid: str) -> Any:
+    overrides: Dict[str, Any] = {}
+    if hasattr(request, "messages"):
+        overrides["messages"] = _sanitize_value(request.messages, engine, sid)
+    if getattr(request, "system_message", None) is not None:
+        overrides["system_message"] = _sanitize_value(request.system_message, engine, sid)
+    if hasattr(request, "override") and callable(request.override):
+        return request.override(**overrides)
+    if dataclasses.is_dataclass(request) and not isinstance(request, type):
+        return dataclasses.replace(request, **overrides)
+    return _sanitize_value(request, engine, sid)
+
+
+def _restore_model_response(response: Any, engine: NativeZtdsEngine, sid: str) -> Any:
+    if dataclasses.is_dataclass(response) and not isinstance(response, type) and hasattr(response, "result"):
+        updates: Dict[str, Any] = {
+            "result": _restore_value(response.result, engine, sid),
+        }
+        if hasattr(response, "structured_response") and response.structured_response is not None:
+            updates["structured_response"] = _restore_value(
+                response.structured_response, engine, sid
+            )
+        return dataclasses.replace(response, **updates)
+    return _restore_value(response, engine, sid)
+
+
+class ZTDSSanitizingMiddleware(AgentMiddleware):
+    """
+    LangChain v1 ``AgentMiddleware`` enforcing Zero-Trust Data Sanitization (ZTDS) RFC v1.0.
+
+    Designed for ``langchain.agents.create_agent(..., middleware=[ZTDSSanitizingMiddleware()])``.
+    Tokenizes PII and secrets in ``ModelRequest.messages`` and ``system_message`` in local
+    process RAM before every model invocation, restores surrogate tokens locally in
+    ``ModelResponse`` (including tool-call arguments and structured outputs), omits raw
+    hook inputs from trace spans by default, and zeroizes ephemeral session maps on exit.
+    """
+
+    trace_policy = _DEFAULT_TRACE_POLICY
+
+    def __init__(
+        self,
+        *,
+        engine: Optional[NativeZtdsEngine] = None,
+        unmask_output: bool = True,
+        session_id: Optional[str] = None,
+    ) -> None:
+        self.engine = engine or NativeZtdsEngine()
+        self.unmask_output = unmask_output
+        self.session_id = session_id
+
+    def _allocate_session(self) -> Tuple[str, bool]:
+        if self.session_id is not None:
+            return (self.session_id, False)
+        return (uuid.uuid4().hex, True)
+
+    def wrap_model_call(self, request: Any, handler: Callable[[Any], Any]) -> Any:
+        sid, ephemeral = self._allocate_session()
+        try:
+            sanitized_req = _sanitize_model_request(request, self.engine, sid)
+            response = handler(sanitized_req)
+            if self.unmask_output:
+                return _restore_model_response(response, self.engine, sid)
+            return response
+        finally:
+            if ephemeral:
+                self.engine.zeroize(sid)
+
+    async def awrap_model_call(self, request: Any, handler: Callable[[Any], Any]) -> Any:
+        sid, ephemeral = self._allocate_session()
+        try:
+            sanitized_req = _sanitize_model_request(request, self.engine, sid)
+            response = await handler(sanitized_req)
+            if self.unmask_output:
+                return _restore_model_response(response, self.engine, sid)
+            return response
+        finally:
+            if ephemeral:
+                self.engine.zeroize(sid)
+
+
 class ZTDSSanitizingCallbackHandler(BaseCallbackHandler):
     """
     Disabled fail-closed stub (ztds >= 1.2.0).
 
     LangChain ``BaseCallbackHandler`` callbacks are read-only observers and cannot
-    prevent cleartext PII/secrets from reaching the model provider. Always wrap
-    the model or chain with :class:`ZTDSSanitizingRunnable` instead.
+    prevent cleartext PII/secrets from reaching the model provider. Always use
+    :class:`ZTDSSanitizingMiddleware` or :class:`ZTDSSanitizingRunnable` instead.
     """
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         raise RuntimeError(
             "ZTDSSanitizingCallbackHandler is disabled in ztds>=1.2.0 because LangChain "
             "BaseCallbackHandler hooks are read-only observers and cannot mask prompts before "
-            "model egress. Wrap your model or chain with ZTDSSanitizingRunnable(model) instead."
+            "model egress. Use ZTDSSanitizingMiddleware (create_agent) or "
+            "ZTDSSanitizingRunnable(model) instead."
         )

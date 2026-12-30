@@ -87,13 +87,34 @@ response = litellm.completion(
 # Your application receives restored output automatically
 ```
 
-### LangChain
+### LangChain (Agent Middleware & Runnable Wrapper)
 
-Wrap your chat model, LLM, or runnable with `ZTDSSanitizingRunnable` so inputs are
-masked **before** provider egress and outputs (including streamed chunks) are restored
-strictly in local RAM. (`ZTDSSanitizingCallbackHandler` is intentionally disabled in
-`ztds>=1.2.0` because LangChain `BaseCallbackHandler` hooks are read-only observers.)
+Install with LangChain support:
+```bash
+pip install "ztds[langchain]"
+```
 
+`ztds` provides two pre-egress LangChain primitives that mask PII and secrets **before**
+provider dispatch and restore surrogate tokens strictly in local RAM (`ZTDSSanitizingCallbackHandler`
+is disabled fail-closed in `ztds>=1.2.0` because LangChain `BaseCallbackHandler` hooks are read-only observers):
+
+1. **`ZTDSSanitizingMiddleware`** — native LangChain v1 `AgentMiddleware` for `create_agent(...)`:
+```python
+from langchain.agents import create_agent
+from ztds.integrations import ZTDSSanitizingMiddleware
+
+agent = create_agent(
+    "openai:gpt-4o",
+    middleware=[ZTDSSanitizingMiddleware()],
+)
+
+# Upstream model receives only [EMAIL_1] / [API_SECRET_1]; caller receives restored reply
+result = agent.invoke({
+    "messages": [{"role": "user", "content": "Email bob@example.com with key sk-proj-example12345678901234"}]
+})
+```
+
+2. **`ZTDSSanitizingRunnable`** — `Runnable` wrapper for `BaseChatModel`, `BaseLLM`, and LCEL chains (including `.stream()` and `.astream()` chunk-boundary token restoration):
 ```python
 from langchain_core.prompts import ChatPromptTemplate
 from langchain_openai import ChatOpenAI
@@ -102,7 +123,7 @@ from ztds.integrations import ZTDSSanitizingRunnable
 safe_llm = ZTDSSanitizingRunnable(ChatOpenAI(model="gpt-4o"))
 
 # Direct invocation (upstream sees only [EMAIL_1] / [API_SECRET_1])
-reply = safe_llm.invoke("Email bob@example.com with key sk-proj-example1234567890")
+reply = safe_llm.invoke("Email bob@example.com with key sk-proj-example12345678901234")
 
 # LCEL pipeline
 prompt = ChatPromptTemplate.from_messages([("human", "Summarize request for {addr}")])

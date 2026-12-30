@@ -20,6 +20,11 @@ from .core import (
     session,
     zeroize,
 )
+from .integrations.langchain import (
+    ZTDSSanitizingMiddleware,
+    ZTDSSanitizingRunnable,
+    wrap_langchain_model,
+)
 
 __version__ = "1.2.0"
 __author__ = "Ilya Sibiryakov & ZTDS AI Consortium"
@@ -28,6 +33,9 @@ __license__ = "MIT"
 __all__ = [
     "NativeZtdsEngine",
     "SessionContext",
+    "ZTDSSanitizingMiddleware",
+    "ZTDSSanitizingRunnable",
+    "wrap_langchain_model",
     "sanitize",
     "reveal",
     "restore",

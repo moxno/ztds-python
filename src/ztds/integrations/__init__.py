@@ -6,6 +6,7 @@ Official integration hooks for LiteLLM, CrewAI, LangChain, and LlamaIndex.
 from .crewai import ZTDSSanitizerTool
 from .langchain import (
     ZTDSSanitizingCallbackHandler,
+    ZTDSSanitizingMiddleware,
     ZTDSSanitizingRunnable,
     wrap_langchain_model,
 )
@@ -16,6 +17,7 @@ __all__ = [
     "ZTDSGuardrail",
     "ZTDSSanitizerTool",
     "ZTDSSanitizingCallbackHandler",
+    "ZTDSSanitizingMiddleware",
     "ZTDSSanitizingRunnable",
     "wrap_langchain_model",
     "ZTDSNodePostprocessor",

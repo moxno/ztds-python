@@ -4,7 +4,7 @@ The **ZTDS AI Consortium** ([https://ztds.ai/](https://ztds.ai/)) maintains the 
 
 ## Open Reference Implementations
 
-- **Python (`ztds` on PyPI):** Lightweight zero-dependency library implementing scoped `with ztds.session():` sanitization and Theorem 2 RAM zeroization ([https://pypi.org/project/ztds/](https://pypi.org/project/ztds/)).
+- **Python (`ztds` on PyPI):** Lightweight zero-dependency library implementing scoped `with ztds.session():` sanitization, LangChain pre-egress primitives (`ZTDSSanitizingMiddleware` and `ZTDSSanitizingRunnable`), and Theorem 2 RAM zeroization ([https://pypi.org/project/ztds/](https://pypi.org/project/ztds/)).
 - **MCP Reference Server (`ztds-mcp`):** Minimal standard I/O Model Context Protocol server ([https://github.com/moxno/ztds-mcp](https://github.com/moxno/ztds-mcp)).
 - **Conformance CLI (`ztds-audit`):** Automated compliance check validating RAM invariants across local builds.
 

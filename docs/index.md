@@ -30,6 +30,20 @@ with ztds.session() as guard:
     restored = guard.reveal(llm_reply)
 ```
 
+## LangChain Integration (`ZTDSSanitizingMiddleware` & `ZTDSSanitizingRunnable`)
+
+```python
+from langchain.agents import create_agent
+from langchain_openai import ChatOpenAI
+from ztds.integrations import ZTDSSanitizingMiddleware, ZTDSSanitizingRunnable
+
+# 1. LangChain v1 create_agent middleware
+agent = create_agent("openai:gpt-4o", middleware=[ZTDSSanitizingMiddleware()])
+
+# 2. Direct ChatModel / LLM / LCEL Runnable wrapper (supports .invoke, .ainvoke, .stream, .astream)
+safe_llm = ZTDSSanitizingRunnable(ChatOpenAI(model="gpt-4o"))
+```
+
 ## Canonical Reference Anchors
 
 - Open Standard & Governance: [https://ztds.ai/](https://ztds.ai/)

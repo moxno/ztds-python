@@ -12,6 +12,7 @@ from ztds.integrations import (
     ZTDSNodePostprocessor,
     ZTDSSanitizerTool,
     ZTDSSanitizingCallbackHandler,
+    ZTDSSanitizingMiddleware,
     ZTDSSanitizingRunnable,
     wrap_langchain_model,
 )
@@ -26,6 +27,13 @@ try:
     HAS_LANGCHAIN_CORE = True
 except ImportError:
     HAS_LANGCHAIN_CORE = False
+
+try:
+    from langchain.agents import create_agent
+
+    HAS_LANGCHAIN_AGENTS = True
+except ImportError:
+    HAS_LANGCHAIN_AGENTS = False
 
 
 class TestZtdsIntegrations(unittest.TestCase):
@@ -297,6 +305,77 @@ class TestLangChainCoreRealE2E(unittest.TestCase):
         self.assertNotIn("bob@example.com", seen_llm_prompts[-1][0])
         self.assertIn("[EMAIL_1]", seen_llm_prompts[-1][0])
         self.assertEqual(llm_out, "LLM:email bob@example.com")
+        self.assertEqual(engine._session_maps, {})
+
+
+@unittest.skipUnless(HAS_LANGCHAIN_AGENTS, "langchain not installed")
+class TestLangChainAgentMiddlewareE2E(unittest.TestCase):
+    def test_create_agent_middleware_masks_before_model_and_restores_locally(self):
+        seen_messages: List[List[BaseMessage]] = []
+
+        class RecordingAgentChatModel(BaseChatModel):
+            @property
+            def _llm_type(self) -> str:
+                return "recording-agent-chat"
+
+            def _generate(
+                self,
+                messages: List[BaseMessage],
+                stop: Optional[List[str]] = None,
+                run_manager: Any = None,
+                **kwargs: Any,
+            ) -> ChatResult:
+                seen_messages.append(list(messages))
+                last_text = str(messages[-1].content)
+                return ChatResult(
+                    generations=[ChatGeneration(message=AIMessage(content=f"Dispatched to {last_text}"))]
+                )
+
+            async def _agenerate(
+                self,
+                messages: List[BaseMessage],
+                stop: Optional[List[str]] = None,
+                run_manager: Any = None,
+                **kwargs: Any,
+            ) -> ChatResult:
+                seen_messages.append(list(messages))
+                last_text = str(messages[-1].content)
+                return ChatResult(
+                    generations=[ChatGeneration(message=AIMessage(content=f"Async dispatched to {last_text}"))]
+                )
+
+            def bind_tools(self, tools: Any, **kwargs: Any) -> Any:
+                return self
+
+        engine = NativeZtdsEngine()
+        secret = "sk-proj-0123456789abcdefghij012345"
+        agent = create_agent(
+            RecordingAgentChatModel(),
+            system_prompt=" Escalate issues to ops@corp.internal.",
+            middleware=[ZTDSSanitizingMiddleware(engine=engine)],
+        )
+
+        res = agent.invoke(
+            {"messages": [{"role": "user", "content": f"Email bob@example.com with {secret}"}]}
+        )
+        wire_dump = " ".join(str(m.content) for m in seen_messages[-1])
+        self.assertNotIn("bob@example.com", wire_dump)
+        self.assertNotIn("ops@corp.internal", wire_dump)
+        self.assertNotIn(secret, wire_dump)
+        self.assertIn("[EMAIL_", wire_dump)
+        self.assertIn("[API_SECRET_1]", wire_dump)
+
+        final_reply = str(res["messages"][-1].content)
+        self.assertIn("bob@example.com", final_reply)
+        self.assertIn(secret, final_reply)
+        self.assertEqual(engine._session_maps, {})
+
+        ares = asyncio.run(
+            agent.ainvoke({"messages": [{"role": "user", "content": "Notify alice@example.com"}]})
+        )
+        awire_dump = " ".join(str(m.content) for m in seen_messages[-1])
+        self.assertNotIn("alice@example.com", awire_dump)
+        self.assertIn("alice@example.com", str(ares["messages"][-1].content))
         self.assertEqual(engine._session_maps, {})
 
 

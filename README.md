@@ -89,13 +89,25 @@ response = litellm.completion(
 
 ### LangChain
 
-```python
-from langchain_openai import ChatOpenAI
-from ztds.integrations import ZTDSSanitizingCallbackHandler
+Wrap your chat model, LLM, or runnable with `ZTDSSanitizingRunnable` so inputs are
+masked **before** provider egress and outputs (including streamed chunks) are restored
+strictly in local RAM. (`ZTDSSanitizingCallbackHandler` is intentionally disabled in
+`ztds>=1.2.0` because LangChain `BaseCallbackHandler` hooks are read-only observers.)
 
-llm = ChatOpenAI(
-    callbacks=[ZTDSSanitizingCallbackHandler()]
-)
+```python
+from langchain_core.prompts import ChatPromptTemplate
+from langchain_openai import ChatOpenAI
+from ztds.integrations import ZTDSSanitizingRunnable
+
+safe_llm = ZTDSSanitizingRunnable(ChatOpenAI(model="gpt-4o"))
+
+# Direct invocation (upstream sees only [EMAIL_1] / [API_SECRET_1])
+reply = safe_llm.invoke("Email bob@example.com with key sk-proj-example1234567890")
+
+# LCEL pipeline
+prompt = ChatPromptTemplate.from_messages([("human", "Summarize request for {addr}")])
+chain = prompt | safe_llm
+result = chain.invoke({"addr": "bob@example.com"})
 ```
 
 ### CrewAI Multi-Agent Workflows
